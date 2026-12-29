@@ -631,6 +631,53 @@ describe("EditTool", () => {
     }),
   )
 
+  for (const example of [
+    {
+      name: "retries repeated prefixes after a mismatch and normalizes typographic dashes",
+      source: "a  \na\t\na  \n—  \na  \na  \n–\t\n",
+      oldString: "a\na\n-",
+      newString: "x",
+      expected: "a  \nx\nx\n",
+      count: 2,
+    },
+    {
+      name: "accepts touching ranges when the last matched line is empty",
+      source: "\nx  \n\nx  \n\n",
+      oldString: " \nx\n ",
+      newString: "x",
+      expected: "xx\n",
+      count: 2,
+    },
+    {
+      name: "replaces large repeated CRLF blocks without overlapping matches",
+      source: "a  \r\n".repeat(24000),
+      oldString: "a\n".repeat(2000),
+      newString: "",
+      expected: "",
+      count: 12,
+    },
+  ]) {
+    it.live(example.name, () =>
+      withTempDir((tmp) =>
+        withTool(tmp.path, makeEditFixture(), (registry) =>
+          Effect.gen(function* () {
+            const target = path.join(tmp.path, "repeat.txt")
+            yield* Effect.promise(() => fs.writeFile(target, example.source))
+            const result = yield* executeTool(
+              registry,
+              call({ path: "repeat.txt", oldString: example.oldString, newString: example.newString, replaceAll: true }),
+            )
+            expect(result).toMatchObject({
+              status: "completed",
+              output: `Edited repeat.txt (${example.count} replacements)`,
+            })
+            expect(yield* Effect.promise(() => fs.readFile(target, "utf8"))).toBe(example.expected)
+          }),
+        ),
+      ),
+    )
+  }
+
   it.live("preserves BOM and CRLF line endings", () =>
     withTempDir((tmp) => {
       const edit = makeEditFixture()
