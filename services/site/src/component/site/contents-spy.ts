@@ -80,20 +80,34 @@ function mark(id: string | undefined) {
 }
 
 /**
- * The section being read: the last whose heading has passed a third of the way down the window. At
- * the bottom of the page, where the last headings can't reach that line, the one the address names
- * (a Contents link or a shared link) while its heading is in view, else the last in view.
+ * Mark the last heading that reached its scroll margin. At the bottom of the page, some headings
+ * can't reach that position. Prefer the linked heading if visible, otherwise the last visible one.
  */
 export function activeSection(ids: string[]) {
   const headings = ids.flatMap((id) => {
     const heading = document.getElementById(id)
-    return heading ? [{ id, top: heading.getBoundingClientRect().top }] : []
+    if (!heading) return []
+    return [
+      { id, top: heading.getBoundingClientRect().top, margin: parseFloat(getComputedStyle(heading).scrollMarginTop) },
+    ]
   })
-  const passed = headings.filter((heading) => heading.top <= innerHeight / 3)
   const bottom = scrollY + innerHeight >= document.documentElement.scrollHeight - 2
-  const visible = headings.filter((heading) => heading.top >= 0 && heading.top < innerHeight)
-  const named = visible.find((heading) => heading.id === fragmentId(location.hash)) ?? visible.at(-1)
-  return bottom && named ? named.id : (passed.at(-1)?.id ?? ids[0])
+  return sectionAt(headings, innerHeight, bottom, fragmentId(location.hash)) ?? ids[0]
+}
+
+export function sectionAt(
+  headings: { id: string; top: number; margin: number }[],
+  height: number,
+  bottom: boolean,
+  hash: string,
+) {
+  if (bottom) {
+    const visible = headings.filter((heading) => heading.top >= 0 && heading.top < height)
+    const named = visible.find((heading) => heading.id === hash) ?? visible.at(-1)
+    if (named) return named.id
+  }
+  // Fragment navigation rounds the scroll position, but heading bounds can be fractional.
+  return headings.findLast((heading) => heading.top <= heading.margin + 0.5)?.id
 }
 
 /**
